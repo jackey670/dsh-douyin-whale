@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API = '/api/douyin-whale';
-    const PANEL_BUILD = 32;
+    const PANEL_BUILD = 33;
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -126,8 +126,7 @@ window.__ModuleLoader__.load({
 [data-dy2-star]{position:relative;height:420px;border-radius:12px;overflow:hidden;
   background:radial-gradient(ellipse at 50% 45%,rgba(56,189,248,.10),rgba(2,6,23,.55) 58%,rgba(2,6,23,.9));
   border:1px solid var(--dsw-alias-border-l2,rgba(255,255,255,.08));}
-[data-dy2-star][data-full="1"]{position:fixed;inset:8px;height:auto;z-index:90;
-  box-shadow:0 24px 80px rgba(0,0,0,.6);
+[data-dy2-star][data-full="1"]{height:min(72vh,680px);
   background:radial-gradient(ellipse at 50% 45%,rgba(56,189,248,.14),rgba(2,6,23,0) 62%),#020617;}
 [data-dy2-star] canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;}
 [data-dy2-star] canvas:active{cursor:grabbing;}
@@ -137,13 +136,26 @@ window.__ModuleLoader__.load({
 [data-dy2-star-legend]{display:inline-flex;align-items:center;gap:5px;}
 [data-dy2-star-dot]{width:7px;height:7px;border-radius:50%;display:inline-block;}
 [data-dy2-star-exit]{position:absolute;right:10px;top:8px;z-index:3;}
-[data-dy2-star-detail]{position:absolute;left:10px;bottom:10px;right:10px;z-index:2;
-  padding:9px 11px;border-radius:10px;max-height:46%;overflow:auto;
-  background:rgba(2,6,23,.72);border:1px solid rgba(148,163,184,.28);backdrop-filter:blur(6px);}
+[data-dy2-star-detail]{position:absolute;left:12px;bottom:12px;z-index:2;
+  width:min(400px,calc(100% - 24px));max-height:56%;overflow:auto;
+  padding:10px 12px;border-radius:10px;
+  background:rgba(2,6,23,.78);border:1px solid rgba(148,163,184,.28);backdrop-filter:blur(6px);
+  box-shadow:0 4px 16px rgba(0,0,0,.4);}
 [data-dy2-star-detail] [data-dy2-kv]{color:#e2e8f0;}
 [data-dy2-star-detail] [data-dy2-sub]{color:#94a3b8;}
+[data-dy2-detail-text]{font-size:12px;line-height:1.55;word-break:break-word;color:#e2e8f0;
+  margin-top:4px;}
+[data-dy2-detail-sub]{font-size:11px;line-height:16px;color:#94a3b8;word-break:break-word;
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 [data-dy2-star-hint]{position:absolute;right:10px;bottom:8px;z-index:1;font-size:10px;
   color:rgba(148,163,184,.55);pointer-events:none;}
+[data-dy2-memrow]{display:flex;align-items:center;gap:8px;width:100%;padding:6px 9px;
+  border-radius:8px;border:1px solid var(--dsw-alias-border-l2,rgba(255,255,255,.08));
+  background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;}
+[data-dy2-memrow]:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.18));}
+[data-dy2-memrow-text]{flex:1;min-width:0;font-size:12px;line-height:18px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+[data-dy2-memrow-when]{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#9aa0a6);}
 [data-dy2-chain]{margin-top:6px;display:flex;flex-direction:column;gap:2px;}
 [data-dy2-chain-item]{display:flex;gap:8px;align-items:baseline;text-align:left;width:100%;
   background:none;border:0;color:#cbd5e1;font:inherit;font-size:11px;line-height:1.5;
@@ -580,6 +592,9 @@ window.__ModuleLoader__.load({
           pickRef.current?.(n || null);
         };
         const onWheel = (e) => {
+          // 只在 Ctrl/⌘+滚轮时缩放；裸滚轮留给页面滚动（星图内嵌在设置页里，
+          // 劫持滚轮会让页面滚不过去）
+          if (!e.ctrlKey && !e.metaKey) return;
           e.preventDefault();
           cam.zoom = Math.max(0.45, Math.min(3.2, cam.zoom * Math.exp(-e.deltaY * 0.0012)));
           draw(performance.now());
@@ -663,7 +678,7 @@ window.__ModuleLoader__.load({
       full
         ? h('button', {
           'data-dy2-btn': '', 'data-dy2-star-exit': '', onClick: onToggleFull,
-        }, '退出全屏')
+        }, '收起星图')
         : null,
       sel
         ? h('div', { 'data-dy2-star-detail': '' },
@@ -672,12 +687,11 @@ window.__ModuleLoader__.load({
               'data-dy2-badge': '',
               style: { color: meta.color, borderColor: hexRgba(meta.color, 0.45) },
             }, meta.label),
-            h('div', { 'data-dy2-grow': '' },
-              h('div', { 'data-dy2-kv': '' }, sel.detail || sel.label),
-              h('div', { 'data-dy2-sub': '' },
-                (sel.sub || '')
-                + (sel.strength != null && sel.state !== 'pinned'
-                  ? ` · 强度 ${Math.round(sel.strength * 100)}%` : '')))),
+            h('span', { 'data-dy2-detail-sub': '' },
+              (sel.sub || '')
+              + (sel.strength != null && sel.state !== 'pinned'
+                ? ` · 强度 ${Math.round(sel.strength * 100)}%` : ''))),
+          h('div', { 'data-dy2-detail-text': '' }, sel.detail || sel.label),
           h('div', { 'data-dy2-row': '', style: { marginTop: '6px' } },
             h('button', {
               'data-dy2-btn': '', disabled: thinkBusy, onClick: () => loadThink(sel),
@@ -711,7 +725,7 @@ window.__ModuleLoader__.load({
               h('span', {}, c.label))))
             : (think && !think.error
               ? h('div', { 'data-dy2-sub': '' }, '这条附近没有其它记忆') : null))
-        : h('div', { 'data-dy2-star-hint': '' }, '拖动旋转 · 滚轮缩放 · 点击星星看详情'),
+        : h('div', { 'data-dy2-star-hint': '' }, '拖动旋转 · Ctrl+滚轮缩放 · 点击星星看详情'),
       );
     }
 
@@ -751,6 +765,7 @@ window.__ModuleLoader__.load({
       const [memResults, setMemResults] = useState(null);
       const [memBusy, setMemBusy] = useState('');
       const [memDetail, setMemDetail] = useState(null);   // { id, episode } 展开的原话
+      const [memShowAll, setMemShowAll] = useState(false); // 情节列表是否全量铺开（默认只看最近 3 条）
       const [memSel, setMemSel] = useState([]);           // 待确认批量选择
       const [health, setHealth] = useState(null);         // 记忆体检
       const [starGraph, setStarGraph] = useState(null);   // 记忆星图
@@ -1139,6 +1154,19 @@ window.__ModuleLoader__.load({
       const episodeRow = (e) => {
         const open = memDetail?.id === e.id;
         const evidence = memDetail?.episode?.evidence ?? [];
+        if (!open) {
+          // 折叠态：单行（徽章 + 摘要截断 + 日期），点行展开——情节默认不全铺开，
+          // 浏览全量走下面的星图（两边是同一批数据）
+          return h('button', {
+            'data-dy2-memrow': '', key: `e:${e.id}`,
+            title: '点击展开原话',
+            onClick: () => toggleEpisodeDetail(e.id),
+          },
+          h('span', { 'data-dy2-badge': e.private ? 'data-warn' : 'data-ok' },
+            e.private ? '私人' : '情节'),
+          h('span', { 'data-dy2-memrow-text': '' }, clip(e.summary, 52)),
+          h('span', { 'data-dy2-memrow-when': '' }, fmtWhen(e.ts)));
+        }
         return h('div', { 'data-dy2-item': '', key: `e:${e.id}` },
           h('span', { 'data-dy2-badge': e.private ? 'data-warn' : 'data-ok' },
             e.private ? '私人' : '情节'),
@@ -1147,20 +1175,18 @@ window.__ModuleLoader__.load({
             h('div', { 'data-dy2-sub': '' },
               `${fmtWhen(e.ts)} · 重要度 ${e.importance}`
               + ((e.tags ?? []).length ? ` · ${e.tags.join('/')}` : '')),
-            open
-              ? h('div', { 'data-dy2-quote-block': '' },
-                evidence.length
-                  ? evidence.map((ev, i) => h('div', { 'data-dy2-quote': '', key: `q:${e.id}:${i}` },
-                    `「${ev.quote}」`,
-                    h('span', { 'data-dy2-sub': '' },
-                      ` · ${ev.source === 'diary' ? '日记' : ev.source === 'dm' ? '私信' : (ev.source || '来源')}`
-                      + (ev.at ? ` · ${fmtWhen(ev.at)}` : ''))))
-                  : h('div', { 'data-dy2-sub': '' }, '这条没有引文（固化生成的情节可能只有摘要）'))
-              : null),
+            h('div', { 'data-dy2-quote-block': '' },
+              evidence.length
+                ? evidence.map((ev, i) => h('div', { 'data-dy2-quote': '', key: `q:${e.id}:${i}` },
+                  `「${ev.quote}」`,
+                  h('span', { 'data-dy2-sub': '' },
+                    ` · ${ev.source === 'diary' ? '日记' : ev.source === 'dm' ? '私信' : (ev.source || '来源')}`
+                    + (ev.at ? ` · ${fmtWhen(ev.at)}` : ''))))
+                : h('div', { 'data-dy2-sub': '' }, '这条没有引文（固化生成的情节可能只有摘要）'))),
           h('button', {
             'data-dy2-btn': '', disabled: memLocked && !open,
             onClick: () => toggleEpisodeDetail(e.id),
-          }, open ? '收起原话' : '看原话'),
+          }, '收起原话'),
           h('button', {
             'data-dy2-btn': '', 'data-danger': '', disabled: memLocked,
             onClick: () => deleteMem(e.id),
@@ -1234,8 +1260,17 @@ window.__ModuleLoader__.load({
           return h('div', { 'data-dy2-empty': '' },
             memResults ? '没有匹配的记忆' : '还没有记忆 —— 聊几天之后固化流程会开始积累');
         }
+        // 情节默认只铺最近 3 条（全部展开太长，和星图是同一批数据）；搜索结果全量给
+        const epsShown = memResults ? eps : (memShowAll ? eps : eps.slice(0, 3));
         return h('div', { 'data-dy2-memlist': '' },
-          ...facts.map(factRow), ...eps.map(episodeRow));
+          ...facts.map(factRow),
+          ...epsShown.map(episodeRow),
+          !memResults && eps.length > 3
+            ? h('button', {
+              'data-dy2-btn': '', style: { alignSelf: 'flex-start' },
+              onClick: () => setMemShowAll(!memShowAll),
+            }, memShowAll ? '收起，只看最近 3 条' : `展开全部 ${eps.length} 条情节`)
+            : null);
       };
 
       return h('div', { 'data-dy2-page': '' },
@@ -1246,7 +1281,7 @@ window.__ModuleLoader__.load({
             '运行状态',
             h('span', { 'data-dy2-badge': running ? 'data-ok' : 'data-warn' },
               running ? `运行中 · PID ${data?.daemon?.pid}` : '未运行'),
-            h('span', { 'data-dy2-sub': '' }, `v1.22.0·b${PANEL_BUILD}`)),
+            h('span', { 'data-dy2-sub': '' }, `v1.22.1·b${PANEL_BUILD}`)),
           data
             ? h('div', { 'data-dy2-stats': '' },
                 h('div', { 'data-dy2-stat': '' },
@@ -1637,9 +1672,9 @@ window.__ModuleLoader__.load({
                 ...mem.entities.map((e) => h('button', {
                   'data-dy2-btn': '',
                   key: `ent:${e.id || e.name}`,
-                  disabled: memBusy === 'del',
-                  title: `kind=${e.kind}${e.last_seen ? ` · ${e.last_seen}` : ''}`
-                    + (e.private ? ' · 私人' : ''),
+                  disabled: memLocked,
+                  title: `${e.kind}${e.last_seen ? ` · ${e.last_seen}` : ''}`
+                    + (e.private ? ' · 私人' : '') + ' · 点击删除',
                   onClick: () => deleteMem(e.id),
                 }, `${e.name}${e.private ? ' ·私人' : ''}`))))
             : null,
@@ -1685,7 +1720,7 @@ window.__ModuleLoader__.load({
             }, starBusy ? '刷新中…' : '刷新'),
             h('button', {
               'data-dy2-btn': '', onClick: () => setStarFull(!starFull),
-            }, starFull ? '退出全屏' : '展开星图')),
+            }, starFull ? '收起星图' : '展开星图')),
           starGraph?.nodes?.length
             ? h(StarMap, {
               graph: starGraph,

@@ -81,7 +81,7 @@
 | R4 | 面板记忆卡增强 | 情节 evidence 查看、待确认批量操作 | 1 天 | ✅ v1.15.0（看原话唯一出口 + 批量 20 条/一次写） |
 | R5 | DSH NEXT 市场发布 | npm pack → tarball → dshmarket，笔记本一键装新版 | 0.5 天 | 部分完成 v1.16.1：`release:pack` 自动打 tarball + sha256 并挂 GitHub Release（市场认公网资产；README 写了打包安装差异与 `docs/UPGRADE.md`）。**完整市场发布仍暂缓**：dshmarket 不收本地包；打包安装会把 dataDir 切到 `~/.dsh/douyin-whale` 且要自备 Python 环境，笔记本迁移代价大 |
 | R6 | 双机切换脚本 | `scripts/whale-switch.ps1`：停笔记本生产↔起本机值班 + IM_ALLOW_SEND 管理 | 0.5 天 | ✅ v1.15.1（`scripts/dev-duty.ps1 -Status/-Off/-On [-Yes]`，往返测试通过） |
-| R7 | 白框取证 | 观察项：仅本机常驻调度器时复现 | — | 挂起 |
+| R7 | 白框取证 | 观察项：仅本机常驻调度器时复现 | — | 11-29 新增第三种成因并定位（DSH link 模式热载半成品 client.js → combo 解析炸 → 本体白框，重启即愈；见上方 10-29 存档的 2026-11-29 追记）。同日侧栏漏值班会话定性：pre-v1.14.6 创建的会话头部缺 origin，宿主 `sessionVisible()` 按 `origin==='subagent'` 过滤 —— 已直接补 e2/v1/v2 头部（备份 `~/.dsh/tmp/whale-header-backup-20261129`），e3 起由 v1.14.6+ 创建路径自动带 |
 | R8 | 值班收轮优化 | dm_send 已发出后模型仍在生成 → 900s 超时收轮（回读兜住）；改成发出后提前收轮 | 0.5 天 | ✅ v1.14.9（含 lastSendInfo 死代码修复）；真机复核 ✅ 11-28（提前收轮 34s 实测 + SEND_UNCONFIRMED 冷却正确拦截随后的分享尝试，观察项 10） |
 | R9 | 分享目标保活 | 分享面板只列「最近分享过的人」，目标不在面板时轮次必空转 | 0.5 天 | ✅ v1.15.3（`proactiveShare.linkFallback` 默认关：开启后退化成一条带链接文字；面板开关） |
 | R10 | 记忆体检 | `/memory/health` 六项诊断（过期/重复/无引文/断引用/索引失配/积压）+ 面板体检卡 + 一键重建索引 | 0.5 天 | ✅ v1.16.0（诊断只提示不自动改；重建索引幂等；memory_layers 16 / panel_api 29 通过） |
@@ -122,6 +122,13 @@
 2. 如果是 `ZCode.exe`：确认是不是桌面没开时 CLI 拉起的；考虑用
    `zcode.cjs app-server --stdio` 预热，或换纯 node 的模型调用（不再依赖桌面 CLI）。
 3. 如果是 `msedge.exe`：检查 `DOUYIN_HEADLESS` 是否在某条子进程链路上丢了。
+
+**2026-11-29 第三种成因（已定位，无需改码）**：DSH NEXT 本体白框——`link:` 模式下
+改 client.js 改到一半时宿主/renderer 重载，combo 脚本解析炸（`SyntaxError: missing )
+after argument list`，desktop-next 日志 `renderer.client uncaught-error`）→ 整窗白屏。
+重启即愈（client.js 完成后宿主重载干净，desktop-next 日志 0 error 即健康）。
+鉴别口诀：白框 + 日志有 renderer.client SyntaxError = 开发期热载撞上半成品；
+白框 + 无日志 = 老的无头 Edge 泄窗路线。
 
 ---
 
