@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.22.0 — 2026-11-29
+
+「最近想起」变成可以看的回忆过程 + 实体有了治理入口。
+
+### 新增
+
+- **思维链回放动画**（client PANEL_BUILD=32）：点「最近想起」chip，星图按轨迹
+  顺序每 600ms 点亮一颗星（金环，轮内边金色脉冲），左上角挂「回放 k/n」，走完
+  保持全亮；再点同一 chip 取消，换 chip 重播。后台页 rAF 被节流时靠交互重绘推进，
+  不白屏（延续 P1 的同步绘制策略）。
+- **实体治理**：
+  - `memoryOverview` 返回 `entities`（last_seen 新的优先 ≤6，带私人标记）；
+  - `DELETE /memory/item?id=e_*` 支持实体：硬删 + 名字进 `profile.entityDeleted`
+    黑名单（归一化 ≤50 条，互相包含也算命中）——固化下轮再抽到同名实体直接跳过，
+    主人说不要的不再自动回来；
+  - 面板记忆卡新增「实体」小节（chip + 点击删除，确认弹窗复用现有流程）。
+- **`--questions × --expand-compare` 组合**（tools/memory-eval.mjs）：真实题集跑
+  关/开两遍扩散对比；门禁只看基线（与 `--questions` 一致），另要求开扩散后
+  负例/私人/事实检查不劣化。
+- `normalizeMatch`（归一化匹配键）移到 `lib/memory_layers.js` 统一维护，
+  `memory_consolidate` re-export 保持旧引用不变——实体合并与删除黑名单共用一把尺子。
+
+### 验证
+
+- memory_layers 20 / memory_consolidate 11（+黑名单防复活）/ panel_api 34
+  （+实体删除路由）/ duty_agent 17（③d 思考档）；`npm test` 全绿；
+  `npm run test:ui` 7 项。
+- 预览实测：点 chip → 「回放 1/2」→ 1.5s 后走完双星金环；实体 chips 渲染正常。
+- 本机值班续跑（max 思考档），轮次/注入/轨迹正常。
+
 ## 1.21.1 — 2026-11-28
 
 值班会话把宿主默认的「思考档」也带上（真机排查发现它一直在吃上游默认档）。

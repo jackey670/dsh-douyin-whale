@@ -365,6 +365,34 @@ function main() {
   }
 
   const qFile = opt('--questions');
+  if (qFile && flag('--expand-compare')) {
+    // 真实题集 × 扩散开关对比：门禁只看基线（与 --questions 一致），
+    // 另要求开扩散后负例/私人/事实检查不劣化。
+    const questions = loadQuestionFile(path.resolve(qFile));
+    const home = path.resolve(opt('--home', path.join(os.homedir(), '.dsh')));
+    const baseRows = evalQuestions({ home, questions, now: new Date() });
+    const expRows = evalQuestions({ home, questions, now: new Date(), expand: { max: 2 } });
+    const base = summarize(baseRows, Date.now() - t0);
+    const exp = summarize(expRows, 0);
+    printSummary('真实题集 · 不开扩散（基线）', base);
+    printSummary('真实题集 · 开扩散（memory.expand max=2）', exp);
+    console.log('\n--- rank 变化（只列有变化的题） ---');
+    let changed = 0;
+    for (let i = 0; i < questions.length; i += 1) {
+      if (baseRows[i].rank !== expRows[i].rank) {
+        changed += 1;
+        console.log(`  ${baseRows[i].rank} → ${expRows[i].rank}  ${questions[i].q}`);
+      }
+    }
+    if (!changed) console.log('  （无变化：共现数据还不够厚，继续攒）');
+    const degrade = exp.negativeClean < base.negativeClean
+      || exp.privateClean < base.privateClean
+      || exp.factHits < base.factHits;
+    const gate = base.factHits >= base.facts && base.negativeClean >= base.negatives
+      && base.privateClean >= base.privateChecks && base.hit4Rate >= minHit4;
+    if (degrade) console.error('✗ 开扩散后负例/私人/事实检查劣化');
+    return gate && !degrade ? 0 : 1;
+  }
   if (qFile) {
     const file = path.resolve(qFile);
     const questions = loadQuestionFile(file);

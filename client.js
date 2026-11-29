@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API = '/api/douyin-whale';
-    const PANEL_BUILD = 31;
+    const PANEL_BUILD = 32;
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -369,6 +369,8 @@ window.__ModuleLoader__.load({
         let raf = 0; let last = 0;
         let hovered = null;
         let traceIds = new Set();
+        let traceSeq = [];    // 思维链回放顺序（轨迹 ids 原序）
+        let traceStart = 0;   // 回放开始时刻（performance.now）
         let selectedId = selectedRef.current;
         let dragging = false; let moved = 0; let lx = 0; let ly = 0;
         const screen = new Map();
@@ -420,11 +422,16 @@ window.__ModuleLoader__.load({
             const q = p ? project(p) : null;
             if (q) proj.set(n.id, q);
           }
+          // 回放：每 600ms 点亮一颗星，边要两端都亮了才出现；走完保持全亮
+          const played = traceSeq.length
+            ? Math.min(traceSeq.length, Math.floor((t - traceStart) / 600) + 1)
+            : 0;
+          const litIds = new Set(traceSeq.slice(0, played));
           for (const e of edges) {
             const A = proj.get(e.a); const B = proj.get(e.b);
             if (!A || !B) continue;
             const linked = selectedId && (e.a === selectedId || e.b === selectedId);
-            const inTrace = traceIds.size > 0 && traceIds.has(e.a) && traceIds.has(e.b);
+            const inTrace = litIds.size > 0 && litIds.has(e.a) && litIds.has(e.b);
             let alpha = (0.07 + 0.18 * (Number(e.w) || 0.5)) * Math.min(1, 2.6 / Math.max(0.6, (A.depth + B.depth) / 2));
             if (hovered && (e.a === hovered || e.b === hovered)) alpha += 0.22;
             if (selectedId) alpha = linked ? alpha + 0.32 : alpha * 0.3;
@@ -446,7 +453,7 @@ window.__ModuleLoader__.load({
             const q = proj.get(n.id);
             const meta = STAR_TYPE[n.type] || { color: '#94a3b8' };
             const strength = n.state === 'pinned' ? 1 : Math.max(0.12, Number(n.strength) || 0.7);
-            const isTrace = traceIds.has(n.id);
+            const isTrace = litIds.has(n.id);
             let base = n.type === 'self' ? 9
               : n.type === 'owner' ? 7
                 : n.type === 'arc' ? 6 + Math.min(5, n.episodeCount || 0)
@@ -512,6 +519,19 @@ window.__ModuleLoader__.load({
             ctx.fillRect(box.x, box.y, box.w, box.h);
             ctx.fillStyle = selectedId === n.id ? '#f8fafc' : 'rgba(226,232,240,.86)';
             ctx.fillText(text, x, y);
+          }
+
+          // 思维链回放进度：还没走完就在左上角挂一个 k/n
+          const playedTotal = traceSeq.length
+            ? Math.min(traceSeq.length, Math.floor((t - traceStart) / 600) + 1) : 0;
+          if (traceSeq.length && playedTotal < traceSeq.length) {
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = 'rgba(2,6,23,.72)';
+            ctx.font = '11px sans-serif';
+            const label = `回放 ${playedTotal}/${traceSeq.length}`;
+            ctx.fillRect(8, 8, ctx.measureText(label).width + 14, 20);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillText(label, 15, 22);
           }
         };
 
@@ -582,7 +602,13 @@ window.__ModuleLoader__.load({
         raf = requestAnimationFrame(tick);
         engineRef.current = {
           setSelected: (id) => { selectedId = id || null; },
-          setTrace: (ids) => { traceIds = new Set(ids || []); draw(performance.now()); },
+          playTrace: (ids) => {
+            // 思维链逐步回放：从设置时刻起每 600ms 点亮一颗星，走完保持全亮
+            traceSeq = Array.isArray(ids) ? ids.filter(Boolean) : [];
+            traceIds = new Set(traceSeq);
+            traceStart = traceSeq.length ? performance.now() : 0;
+            draw(performance.now());
+          },
           reset: () => { cam.yaw = 0.62; cam.pitch = 0.3; cam.zoom = 1; },
         };
         return () => {
@@ -604,7 +630,7 @@ window.__ModuleLoader__.load({
       }, [selected]);
 
       useEffect(() => {
-        engineRef.current?.setTrace(trace?.ids || []);
+        engineRef.current?.playTrace(trace?.ids || []);
       }, [trace]);
 
       useEffect(() => {
@@ -1220,7 +1246,7 @@ window.__ModuleLoader__.load({
             '运行状态',
             h('span', { 'data-dy2-badge': running ? 'data-ok' : 'data-warn' },
               running ? `运行中 · PID ${data?.daemon?.pid}` : '未运行'),
-            h('span', { 'data-dy2-sub': '' }, `v1.21.1·b${PANEL_BUILD}`)),
+            h('span', { 'data-dy2-sub': '' }, `v1.22.0·b${PANEL_BUILD}`)),
           data
             ? h('div', { 'data-dy2-stats': '' },
                 h('div', { 'data-dy2-stat': '' },
@@ -1604,6 +1630,19 @@ window.__ModuleLoader__.load({
               h('div', { 'data-dy2-memlist': '' }, ...mem.pending.map(pendingRow)))
             : null,
           memRows(),
+          !memResults && (mem?.entities ?? []).length
+            ? h('div', null,
+              h('div', { 'data-dy2-label': '' }, '实体（点一下删除，固化不再收录同名）'),
+              h('div', { 'data-dy2-row': '' },
+                ...mem.entities.map((e) => h('button', {
+                  'data-dy2-btn': '',
+                  key: `ent:${e.id || e.name}`,
+                  disabled: memBusy === 'del',
+                  title: `kind=${e.kind}${e.last_seen ? ` · ${e.last_seen}` : ''}`
+                    + (e.private ? ' · 私人' : ''),
+                  onClick: () => deleteMem(e.id),
+                }, `${e.name}${e.private ? ' ·私人' : ''}`))))
+            : null,
           !memResults && (mem?.arcs ?? []).length
             ? h('div', null,
               h('div', { 'data-dy2-label': '' }, '最近这几周'),

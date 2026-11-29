@@ -216,6 +216,9 @@ v1.20.0 起 `thinkChain` 的孪生兄弟 `expandByLinks` 接进了提示词召�
 - **星图**：`entity` 节点（≤30，last_seen 新的优先），`owner → entity`（about）+
   `entity → 情节`（evidence，拿名字 bigram 撞情节 top 2）；私人实体默认过滤，
   与事实同规则。
+- **治理（v1.22.0）**：面板「实体」小节可见可删；删除 = 硬删 +
+  `profile.entityDeleted` 黑名单（归一化 ≤50 条、互相包含也算命中），固化下轮
+  再抽到同名实体直接跳过——「主人说不要的不再自动回来」。
 
 ## 5. 写入路径
 
@@ -349,7 +352,8 @@ Token 预算（不含任务/persona）：
 ## 9. 接口与面板
 
 - `GET /memory/layers`：各层条数、最后固化时间、索引大小、token 预算。
-- `GET /memory/overview`：统计 + 置顶/高置信事实 + 待确认 + 最近情节（摘要）。
+- `GET /memory/overview`：统计 + 置顶/高置信事实 + 待确认 + 最近情节（摘要）+
+  实体（v1.22.0，last_seen 新的优先 ≤6，带私人标记）。
 - `GET /memory/search?q=`：本机搜索（返回摘要 + 日期，不返回 evidence/私人正文全文）；
   `private=1` 才包含私人条目。
 - `POST /memory/pin`：事实置顶/取消置顶。
@@ -372,8 +376,9 @@ Token 预算（不含任务/persona）：
   `q`/`seed` 至少一个（否则 400），`hops` 夹 1–3、`limit` 夹 5–30；只回节点摘要
   与路径（`via/viaKind`），不含原话。
 - `POST /memory/reindex`：按当前情节重建倒排索引（幂等维护动作，不改原文）。
-- `DELETE /memory/item?id=`：删除事实（软删）或情节（移出 jsonl 并重建索引）；
-  私信/日记原文保留。
+- `DELETE /memory/item?id=`：删除事实（软删）、情节（移出 jsonl 并重建索引）或
+  实体（v1.22.0，硬删 + 名字进 `profile.entityDeleted` 黑名单，固化不再收录同名/
+  包含名）；私信/日记原文保留。
 - 写操作和固化共用 `memory/consolidate.lock`，固化进行中返回 409。
 - 面板「记忆」卡：层数、最后固化、最近 3–5 条摘要、搜索框、置顶/删除、待确认
   （勾选 + 全选 + 批量采纳/忽略）、情节「看原话」。
