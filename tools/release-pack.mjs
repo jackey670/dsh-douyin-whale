@@ -92,6 +92,21 @@ if (up.status !== 0) {
   process.exit(up.status ?? 1);
 }
 
+// 市场条目（awesome-dsh-plugin）的 tarball 指向 releases/latest/download/<固定名>，
+// 所以每个 Release 还要传一份不带版本号的别名（--clobber 覆盖旧的）。
+// 11-29 市场收录流程走通时加的，见 BACKLOG R5。
+const aliasTarball = path.join(outDir, `${pkg.name}.tgz`);
+fs.copyFileSync(tarball, aliasTarball);
+const aliasSha = `${aliasTarball}.sha256`;
+fs.writeFileSync(aliasSha, `${sha}  ${pkg.name}.tgz\n`, 'utf8');
+const upAlias = spawnSync('gh', ['release', 'upload', tag, aliasTarball, aliasSha, '--clobber'], {
+  cwd: root, encoding: 'utf8',
+});
+if (upAlias.status !== 0) {
+  console.error(upAlias.stderr || upAlias.stdout || `gh release upload（固定名别名）退出码 ${upAlias.status}`);
+  process.exit(upAlias.status ?? 1);
+}
+
 const m = String(pkg.repository?.url || '').match(/github\.com[/:]([^/]+)\/([^/.]+)/);
 const where = m ? `https://github.com/${m[1]}/${m[2]}/releases/tag/${tag}` : `release ${tag}`;
 console.log(`已上传 tarball + sha256 → ${where}`);
