@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API = '/api/douyin-whale';
-    const PANEL_BUILD = 33;
+    const PANEL_BUILD = 34;
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -82,7 +82,9 @@ window.__ModuleLoader__.load({
 [data-dy2-stat]{display:flex;flex-direction:column;gap:2px;min-width:0;}
 [data-dy2-stat] [data-dy2-k]{min-width:0;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#9aa0a6);}
 [data-dy2-v]{font-size:14px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-[data-dy2-nav] > svg{display:none !important;}
+/* 宿主默认给 settings.section 画齿轮图标；用鲸鱼换掉。用后代选择器——
+   2.0.24 起图标裹了一层 wrapper，直接子选择器会漏掉，齿轮和鲸鱼同时出现。 */
+[data-dy2-nav] svg,[data-dy2-nav] img,[data-dy2-nav] [data-icon]{display:none !important;}
 [data-dy2-nav]::before{content:'🐳';width:16px;font-size:14px;line-height:16px;text-align:center;flex:none;}
 @media (max-width:560px){[data-dy2-stats]{grid-template-columns:repeat(2,minmax(0,1fr));}}
 [data-dy2-badge]{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11px;
@@ -1281,7 +1283,7 @@ window.__ModuleLoader__.load({
             '运行状态',
             h('span', { 'data-dy2-badge': running ? 'data-ok' : 'data-warn' },
               running ? `运行中 · PID ${data?.daemon?.pid}` : '未运行'),
-            h('span', { 'data-dy2-sub': '' }, `v1.22.2·b${PANEL_BUILD}`)),
+            h('span', { 'data-dy2-sub': '' }, `v1.22.3·b${PANEL_BUILD}`)),
           data
             ? h('div', { 'data-dy2-stats': '' },
                 h('div', { 'data-dy2-stat': '' },
