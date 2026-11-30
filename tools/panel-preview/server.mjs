@@ -232,7 +232,7 @@ window.__ModuleLoader__ = {
     };
     const registered = [];
     const slots = {
-      register(meta, render) { registered.push(render); return meta; },
+      register(meta, render) { registered.push({ meta, render }); return meta; },
     };
     slots.inject = (_name, factory2) => factory2();
     const fakeCtx = {
@@ -242,8 +242,11 @@ window.__ModuleLoader__ = {
     const mod = factory(fakeRequire);
     mod.apply(fakeCtx);
     const root = window.ReactDOM.createRoot(document.getElementById('root'));
-    registered.forEach((render) => root.render(render()));
-    console.log('[panel-preview] 已挂载', id, '· sections:', registered.length);
+    // 预览只挂设置页那一块；main / sidebar.panellist 是宿主主界面的插槽，
+    // 预览宿主没有主界面，挂了也没地方放（真机由 DSH 的 ui-layout 渲染）。
+    const sections = registered.filter((r) => r.meta?.name === 'settings.section');
+    sections.forEach(({ render }) => root.render(render()));
+    console.log('[panel-preview] 已挂载', id, '· sections:', sections.length);
   },
 };
 </script>

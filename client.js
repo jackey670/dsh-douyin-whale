@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API = '/api/douyin-whale';
-    const PANEL_BUILD = 34;
+    const PANEL_BUILD = 35;
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -83,8 +83,10 @@ window.__ModuleLoader__.load({
 [data-dy2-stat] [data-dy2-k]{min-width:0;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#9aa0a6);}
 [data-dy2-v]{font-size:14px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* 宿主默认给 settings.section 画齿轮图标；用鲸鱼换掉。用后代选择器——
-   2.0.24 起图标裹了一层 wrapper，直接子选择器会漏掉，齿轮和鲸鱼同时出现。 */
+   2.0.24 起图标裹了一层 wrapper，直接子选择器会漏掉，齿轮和鲸鱼同时出现。
+   wrapper 本身也要藏（空壳仍占宽度 + flex gap，鲸鱼和文字之间会留大白）。 */
 [data-dy2-nav] svg,[data-dy2-nav] img,[data-dy2-nav] [data-icon]{display:none !important;}
+[data-dy2-nav] :has(> svg),[data-dy2-nav] :has(> img){display:none !important;}
 [data-dy2-nav]::before{content:'🐳';width:16px;font-size:14px;line-height:16px;text-align:center;flex:none;}
 @media (max-width:560px){[data-dy2-stats]{grid-template-columns:repeat(2,minmax(0,1fr));}}
 [data-dy2-badge]{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11px;
@@ -158,6 +160,17 @@ window.__ModuleLoader__.load({
 [data-dy2-memrow-text]{flex:1;min-width:0;font-size:12px;line-height:18px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 [data-dy2-memrow-when]{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#9aa0a6);}
+/* 大肥鱼主页（main 插槽）：不是设置页的一部分，自己控制版心 */
+[data-dy2-home]{display:flex;flex-direction:column;gap:14px;padding:22px 20px 40px;
+  width:100%;max-width:760px;margin:0 auto;box-sizing:border-box;font-size:13px;}
+[data-dy2-home-quote]{font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary,#b9bfc7);
+  border-left:2px solid rgba(59,130,246,.5);padding-left:10px;}
+[data-dy2-act]{display:flex;gap:10px;align-items:baseline;padding:5px 8px;border-radius:6px;
+  font-size:12px;line-height:20px;}
+[data-dy2-act]:nth-child(odd){background:rgba(128,128,128,.05);}
+[data-dy2-act-when]{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary,#9aa0a6);
+  font-variant-numeric:tabular-nums;}
+[data-dy2-act-text]{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 [data-dy2-chain]{margin-top:6px;display:flex;flex-direction:column;gap:2px;}
 [data-dy2-chain-item]{display:flex;gap:8px;align-items:baseline;text-align:left;width:100%;
   background:none;border:0;color:#cbd5e1;font:inherit;font-size:11px;line-height:1.5;
@@ -731,6 +744,134 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /* ── 大肥鱼主页（DSH 主面板，侧栏常驻图标点开） ────────────────────
+     * 目的：不依赖桌宠也能看见大肥鱼——心情、今天做了什么、最近动态、
+     * 此刻的日记。桌宠（dsh-pet）退化成可选的桌面彩蛋，装了就冒气泡，
+     * 没装主页照样完整（市场用户大多没有 dsh-pet）。 */
+    const moodBar = (label, value, color) => h('div', { 'data-dy2-moodrow': '' },
+      h('span', { 'data-dy2-moodk': '' }, label),
+      h('div', { 'data-dy2-track': '' },
+        h('div', {
+          'data-dy2-fill': '',
+          style: {
+            width: `${Math.max(0, Math.min(100, Number(value) || 0))}%`,
+            background: color,
+          },
+        })),
+      h('span', { 'data-dy2-moodv': '' }, Math.round(Number(value) || 0)));
+
+    function WhaleHome() {
+      const [st, setSt] = useState(null);
+      const [diary, setDiary] = useState('');
+      const [acts, setActs] = useState([]);
+      const [err, setErr] = useState('');
+      const load = useCallback(async () => {
+        try {
+          setSt(await jget('/status'));
+          setErr('');
+        } catch (e) { setErr(String(e?.message ?? e)); }
+        try {
+          const d = await jget('/diary');
+          setDiary(String(d?.text || ''));
+        } catch { /* 日记读不到不影响主页 */ }
+        try {
+          const lg = await jget('/log?n=80&source=plugin');
+          const out = [];
+          for (const raw of (lg?.lines ?? [])) {
+            const line = String(raw).trim();
+            // /log 下发的是已格式化的 "HH:MM:SS [tag] 内容"，把时间拆到左边对齐
+            const m = line.match(/^(\d{2}:\d{2}:\d{2})\s+(.*)$/);
+            const at = m ? m[1] : '';
+            const msg = m ? m[2] : line;
+            if (!msg) continue;
+            // 过滤掉空转噪音，只留「大肥鱼做了什么」
+            if (/没有待回复|轮换未触发|session 读不到|已确认送达.*剩余/.test(msg)) continue;
+            out.push({ at, msg });
+          }
+          setActs(out.slice(-7).reverse());
+        } catch { /* 日志读不到不影响主页 */ }
+      }, []);
+      useEffect(() => {
+        load();
+        const t = setInterval(load, 15000);
+        return () => clearInterval(t);
+      }, [load]);
+
+      const mood = st?.mood || null;
+      const today = st?.today || {};
+      const queue = st?.queue || {};
+      const gate = st?.gate || {};
+      const duty = st?.duty || null;
+      const dutyOn = st?.duty_enabled === true;
+      const stat = (k, v) => h('div', { 'data-dy2-stat': '' },
+        h('span', { 'data-dy2-k': '' }, k),
+        h('span', { 'data-dy2-v': '' }, v));
+      return h('div', { 'data-dy2-home': '' },
+        h('div', { 'data-dy2-row': '' },
+          h('div', { 'data-dy2-title': '', style: { fontSize: '15px' } }, '🐳 大肥鱼'),
+          st
+            ? (mood?.enabled === false
+              ? h('span', { 'data-dy2-badge': 'data-warn' }, '心情关闭')
+              : h('span', {
+                'data-dy2-badge': mood?.sleeping ? 'data-warn' : 'data-ok',
+              }, mood?.label || '—'))
+            : null,
+          st
+            ? (!dutyOn
+              ? h('span', { 'data-dy2-badge': 'data-warn' }, '值班未启用')
+              : h('span', { 'data-dy2-badge': 'data-ok' },
+                duty?.sessionId
+                  ? `值班 e${duty?.epoch ?? 1}${duty?.contextWindow
+                    ? ` · ${Math.round((Number(duty?.ratio) || 0) * 100)}%` : ' · 就绪'}`
+                  : '值班已启用'))
+            : null,
+          st
+            ? h('span', {
+              'data-dy2-badge': st?.pet?.online ? 'data-ok' : '',
+            }, st?.pet?.online ? '桌宠在线' : '桌宠离线')
+            : null,
+          h('div', { 'data-dy2-grow': '' }),
+          h('button', { 'data-dy2-btn': '', onClick: load }, '刷新')),
+        err ? h('div', { 'data-dy2-alert': '' }, err) : null,
+        st ? null : h('div', { 'data-dy2-empty': '' }, '加载中…'),
+        st
+          ? h('div', { 'data-dy2-card': '' },
+            h('div', { 'data-dy2-title': '' }, '此刻',
+              h('span', { 'data-dy2-sub': '' },
+                `上次互动 ${fmtWhen(mood?.lastInteractionAt)}`)),
+            mood
+              ? h('div', { 'data-dy2-moodbars': '' },
+                moodBar('精力', mood.energy, '#22c55e'),
+                moodBar('想念', mood.social, '#ec4899'),
+                moodBar('无聊', mood.boredom, '#f59e0b'))
+              : h('div', { 'data-dy2-empty': '' }, '还没有状态数据'),
+            diary ? h('div', { 'data-dy2-home-quote': '' }, `「${diary}」`) : null)
+          : null,
+        st
+          ? h('div', { 'data-dy2-card': '' },
+            h('div', { 'data-dy2-title': '' }, '今天'),
+            h('div', { 'data-dy2-stats': '' },
+              stat('已回复', `${today.watches ?? 0} 条`),
+              stat('表情', `${today.memes ?? 0} 次`),
+              stat('队列', `待回复 ${queue.pending ?? 0} 条`),
+              stat('发送闸', (gate.cooldown_remaining_s ?? 0) > 0
+                ? `冷却 ${gate.cooldown_remaining_s}s` : '正常'),
+              stat('记忆', (st?.memory?.layers?.episodes ?? 0) > 0
+                ? `${st.memory.layers.episodes} 情节`
+                : '—'),
+              stat('主人', st?.owner || '—')))
+          : null,
+        acts.length
+          ? h('div', { 'data-dy2-card': '' },
+            h('div', { 'data-dy2-title': '' }, '最近动态'),
+            ...acts.map((a, i) => h('div', { 'data-dy2-act': '', key: `act:${i}` },
+              h('span', { 'data-dy2-act-when': '' }, a.at || '—'),
+              h('span', { 'data-dy2-act-text': '', title: a.msg }, a.msg))))
+          : null,
+        h('div', { 'data-dy2-sub': '' }, '完整面板（搜索记忆、星图、体检、配置）在 设置 → 大肥鱼刷抖音。'),
+      );
+    }
+
     /* ── 主面板 ─────────────────────────────────────────────────────── */
     function Panel() {
       const [data, setData] = useState(null);
@@ -1122,18 +1263,6 @@ window.__ModuleLoader__.load({
       const queueShown = (queueOpen ? queueItems : queueItems.slice(-5))
         .slice().reverse();                    // 旧→新 存，渲染成 新→旧
       const mood = data?.mood ?? null;
-      const moodBar = (label, value, color) => h('div', { 'data-dy2-moodrow': '' },
-        h('span', { 'data-dy2-moodk': '' }, label),
-        h('div', { 'data-dy2-track': '' },
-          h('div', {
-            'data-dy2-fill': '',
-            style: {
-              width: `${Math.max(0, Math.min(100, Number(value) || 0))}%`,
-              background: color,
-            },
-          })),
-        h('span', { 'data-dy2-moodv': '' }, Math.round(Number(value) || 0)));
-
       const memLocked = Boolean(busy) || Boolean(memBusy);
       const factRow = (f) => h('div', { 'data-dy2-item': '', key: `f:${f.id}` },
         h('span', { 'data-dy2-badge': f.private ? 'data-warn' : 'data-ok' },
@@ -1283,7 +1412,7 @@ window.__ModuleLoader__.load({
             '运行状态',
             h('span', { 'data-dy2-badge': running ? 'data-ok' : 'data-warn' },
               running ? `运行中 · PID ${data?.daemon?.pid}` : '未运行'),
-            h('span', { 'data-dy2-sub': '' }, `v1.22.5·b${PANEL_BUILD}`)),
+            h('span', { 'data-dy2-sub': '' }, `v1.23.0·b${PANEL_BUILD}`)),
           data
             ? h('div', { 'data-dy2-stats': '' },
                 h('div', { 'data-dy2-stat': '' },
@@ -1920,6 +2049,26 @@ window.__ModuleLoader__.load({
           { name: 'settings.section', id: 'douyin-whale', order: 32, label: '大肥鱼刷抖音' },
           () => h(Boundary, null, h(Panel)),
         ));
+
+        // 侧栏常驻入口 + 主面板主页：宿主 ui-layout 的官方插槽
+        // （`main` keyed 面板 + `sidebar.panellist` 图标行，和「插件」「自动化任务」
+        // 同一套机制）。旧宿主/离屏环境没有这些插槽时静默跳过，设置页照常。
+        const panelId = 'douyin-whale';
+        const WhaleIcon = () => h('span', {
+          style: { fontSize: '15px', lineHeight: '16px' },
+        }, '🐳');
+        try {
+          slots.inject('main', () => slots.register(
+            { name: 'main', key: panelId },
+            () => h(Boundary, null, h(WhaleHome)),
+          ));
+          slots.inject('sidebar.panellist', () => slots.register(
+            { name: 'sidebar.panellist', id: panelId, order: 20, label: '大肥鱼' },
+            WhaleIcon,
+          ));
+        } catch (e) {
+          console.warn('[dsh-douyin-whale] 侧栏入口注册失败（宿主插槽不可用）', e);
+        }
       },
     };
   },
