@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.22.2 — 2026-11-30
+
+面板 HTTP 路由接入宿主准入校验（回应 awesome-dsh-plugin 合并时补的安全披露）。
+
+### 修复 / 安全
+
+- **`/api/douyin-whale/*` 全部路由接 `connection.requestRejection`**：宿主
+  （dsh 0.1.7+）的 connection 服务负责 Host/Origin 栅栏 + 浏览器会话鉴权，
+  未通过直接 401/403，日志留一行 `拒绝请求`。插件此前直挂在 `webServer.register`
+  上，任何网页里的脚本都能打到这些路由（改配置、启停调度器、删记忆）——市场
+  条目因此被维护者补了一句披露，本版移除该前提。
+- 宿主没有 `connection.requestRejection` 时退回不校验并记一次
+  `admission_unavailable` 警告（旧宿主没有更好的闸，但不再静默降级）；
+  校验函数自身抛错 → 500 拒绝（fail-closed）。
+- `package.json` 增加 `engines.dsh: ">=0.1.7"`（准入 API 自 dsh 0.1.7-rc.2 起可用）。
+
+### 验证
+
+- panel_api 测试新增 guard 三连：拒绝 403 / 放行 200 / 抛错 fail-closed 500；
+  `npm test`、`npm run test:ui` 全绿。
+
 ## 1.22.1 — 2026-11-29
 
 面板 UI 修整波：记忆卡不再一屏铺满，星图详情从「整宽长条」变紧凑小卡，

@@ -18,6 +18,7 @@ import { createWhaleApi } from './lib/panel_api.js';
 import { createDutyAgent } from './lib/duty_agent.js';
 import { createWhaleTick } from './lib/whale_tick.js';
 import { readConfig, whalePaths } from './lib/whale_state.js';
+import { serviceOf } from './lib/services.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -96,12 +97,37 @@ export function apply(ctx, config = {}) {
             /* 日志失败不影响请求 */
           }
         };
+        // 宿主准入校验：connection.requestRejection 做 Host/Origin 栅栏 +
+        // 浏览器会话鉴权（dsh 0.1.7+ 的 connection 服务提供；package.json 的
+        // engines.dsh 声明同一下限）。缺这个服务时退回不校验并记一次警告——
+        // 旧宿主没有更好的闸，至少不留静默降级。
+        let admissionWarned = false;
+        const admission = (req) => {
+          const connection = serviceOf(webCtx, 'connection');
+          if (!connection || typeof connection.requestRejection !== 'function') {
+            if (!admissionWarned) {
+              admissionWarned = true;
+              backend.log({
+                tool: 'panel', ok: true, event: 'admission_unavailable',
+                hint: '宿主没有 connection.requestRejection：面板路由不做准入校验',
+              });
+            }
+            return null;
+          }
+          try {
+            const rej = connection.requestRejection(req);
+            return typeof rej === 'number' ? rej : null;
+          } catch {
+            return 500; // 校验自身出错 → 拒绝
+          }
+        };
         const handle = createWhaleApi({
           log: apiLog,
           dataDir: resolved.dataDir,
           dutyEnabled: resolved.whaleEnabled !== false,
           dutyProbe: () => (typeof dutyProbe === 'function' ? dutyProbe() : null),
           dutyStatus: () => (typeof dutyStatus === 'function' ? dutyStatus() : null),
+          guard: admission,
         });
         webCtx.effect(() => webServer.register({
           kind: 'prefix',
