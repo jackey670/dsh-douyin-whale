@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API = '/api/douyin-whale';
-    const PANEL_BUILD = 35;
+    const PANEL_BUILD = 36;
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -165,6 +165,7 @@ window.__ModuleLoader__.load({
   width:100%;max-width:760px;margin:0 auto;box-sizing:border-box;font-size:13px;}
 [data-dy2-home-quote]{font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary,#b9bfc7);
   border-left:2px solid rgba(59,130,246,.5);padding-left:10px;}
+[data-dy2-home-quote] [data-dy2-sub]{display:block;margin-bottom:2px;}
 [data-dy2-act]{display:flex;gap:10px;align-items:baseline;padding:5px 8px;border-radius:6px;
   font-size:12px;line-height:20px;}
 [data-dy2-act]:nth-child(odd){background:rgba(128,128,128,.05);}
@@ -763,6 +764,7 @@ window.__ModuleLoader__.load({
     function WhaleHome() {
       const [st, setSt] = useState(null);
       const [diary, setDiary] = useState('');
+      const [diaryWhen, setDiaryWhen] = useState('');
       const [acts, setActs] = useState([]);
       const [err, setErr] = useState('');
       const load = useCallback(async () => {
@@ -773,6 +775,7 @@ window.__ModuleLoader__.load({
         try {
           const d = await jget('/diary');
           setDiary(String(d?.text || ''));
+          setDiaryWhen(String(d?.when || ''));
         } catch { /* 日记读不到不影响主页 */ }
         try {
           const lg = await jget('/log?n=80&source=plugin');
@@ -784,8 +787,9 @@ window.__ModuleLoader__.load({
             const at = m ? m[1] : '';
             const msg = m ? m[2] : line;
             if (!msg) continue;
-            // 过滤掉空转噪音，只留「大肥鱼做了什么」
+            // 过滤掉空转噪音和宿主生命周期事件，只留「大肥鱼做了什么」
             if (/没有待回复|轮换未触发|session 读不到|已确认送达.*剩余/.test(msg)) continue;
+            if (/\[(plugin|panel)\/|duty\/timer_started/.test(msg)) continue;
             out.push({ at, msg });
           }
           setActs(out.slice(-7).reverse());
@@ -825,10 +829,8 @@ window.__ModuleLoader__.load({
                     ? ` · ${Math.round((Number(duty?.ratio) || 0) * 100)}%` : ' · 就绪'}`
                   : '值班已启用'))
             : null,
-          st
-            ? h('span', {
-              'data-dy2-badge': st?.pet?.online ? 'data-ok' : '',
-            }, st?.pet?.online ? '桌宠在线' : '桌宠离线')
+          st?.pet?.online
+            ? h('span', { 'data-dy2-badge': 'data-ok' }, '桌宠在线')
             : null,
           h('div', { 'data-dy2-grow': '' }),
           h('button', { 'data-dy2-btn': '', onClick: load }, '刷新')),
@@ -845,7 +847,9 @@ window.__ModuleLoader__.load({
                 moodBar('想念', mood.social, '#ec4899'),
                 moodBar('无聊', mood.boredom, '#f59e0b'))
               : h('div', { 'data-dy2-empty': '' }, '还没有状态数据'),
-            diary ? h('div', { 'data-dy2-home-quote': '' }, `「${diary}」`) : null)
+            diary ? h('div', { 'data-dy2-home-quote': '' },
+              diaryWhen ? h('div', { 'data-dy2-sub': '' }, diaryWhen) : null,
+              `「${diary}」`) : null)
           : null,
         st
           ? h('div', { 'data-dy2-card': '' },
@@ -1412,7 +1416,7 @@ window.__ModuleLoader__.load({
             '运行状态',
             h('span', { 'data-dy2-badge': running ? 'data-ok' : 'data-warn' },
               running ? `运行中 · PID ${data?.daemon?.pid}` : '未运行'),
-            h('span', { 'data-dy2-sub': '' }, `v1.23.0·b${PANEL_BUILD}`)),
+            h('span', { 'data-dy2-sub': '' }, `v1.23.1·b${PANEL_BUILD}`)),
           data
             ? h('div', { 'data-dy2-stats': '' },
                 h('div', { 'data-dy2-stat': '' },
