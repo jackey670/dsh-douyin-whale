@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.22.5 — 2026-11-30
+
+- **`engines.dsh` 改为 `">=0.2.2-rc.5"`**（本机实测版本）：v1.22.3 按「高于本机」写成
+  `>=0.2.3` 后实测发现 **宿主 loader（dsh-app-boot）会强制校验 `engines.dsh`**，
+  不满足的插件根本不加载（desktop-next 日志 `patch: entry "douyin-whale" not found`）。
+  下限取「我们真正调试过的版本」既符合不承诺旧版本的初衷，也让 0.2.2-rc.5 本机
+  能加载、更高正式版（0.2.3+）自动满足。
+
 ## 1.22.4 — 2026-11-30
 
 - **修复 `acquireMemoryLock is not defined`**：v1.18.0 把锁抽到 `memory_lock.js` 时，
