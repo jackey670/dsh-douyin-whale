@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.4 — 2026-11-30
+
+- **修复 `acquireMemoryLock is not defined`**：v1.18.0 把锁抽到 `memory_lock.js` 时，
+  `memory_consolidate.js` 只写了 `export { acquireMemoryLock } from …`（纯转发，
+  不产生本地绑定），而本文件里固化仍在调用它——轮换前固化会抛 ReferenceError
+  （被 catch 住继续轮换，日志 `轮换前固化失败（继续轮换）`，固化因此被静默跳过）。
+  补上本地 import，re-export 保留给旧的 `memory_reflect`/`panel_api` 引用方。
+  今晚 e2→e3 轮换首次触发这条路径时暴露。
+
 ## 1.22.3 — 2026-11-30
 
 - **`engines.dsh` 抬高到 `">=0.2.3"`**：只在 0.2.2-rc.5（DSH NEXT 2.0.24）上真机调过，
