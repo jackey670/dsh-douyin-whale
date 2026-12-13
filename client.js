@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API = '/api/douyin-whale';
-    const PANEL_BUILD = 39;
+    const PANEL_BUILD = 40;
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -87,7 +87,9 @@ window.__ModuleLoader__.load({
    wrapper 本身也要藏（空壳仍占宽度 + flex gap，鲸鱼和文字之间会留大白）。 */
 [data-dy2-nav] svg,[data-dy2-nav] img,[data-dy2-nav] [data-icon]{display:none !important;}
 [data-dy2-nav] :has(> svg),[data-dy2-nav] :has(> img){display:none !important;}
-[data-dy2-nav]::before{content:'🐳';width:16px;font-size:14px;line-height:16px;text-align:center;flex:none;}
+[data-dy2-nav]::before{content:'🐳';width:16px;height:16px;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:14px;line-height:1;overflow:hidden;}
 @media (max-width:560px){[data-dy2-stats]{grid-template-columns:repeat(2,minmax(0,1fr));}}
 [data-dy2-badge]{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11px;
   border:1px solid var(--dsw-alias-border-l2,rgba(255,255,255,.16));}
@@ -1522,7 +1524,7 @@ window.__ModuleLoader__.load({
           h('div', { 'data-dy2-title': '' },
             '运行状态',
             h('span', { 'data-dy2-badge': statusOk ? 'data-ok' : 'data-warn' }, statusText),
-            h('span', { 'data-dy2-sub': '' }, `v1.23.3·b${PANEL_BUILD}`)),
+            h('span', { 'data-dy2-sub': '' }, `v1.23.4·b${PANEL_BUILD}`)),
           data
             ? h('div', { 'data-dy2-stats': '' },
                 h('div', { 'data-dy2-stat': '' },
