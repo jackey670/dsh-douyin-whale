@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API = '/api/douyin-whale';
-    const PANEL_BUILD = 38;
+    const PANEL_BUILD = 39;
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -1357,6 +1357,16 @@ window.__ModuleLoader__.load({
       }, [memDetail, memPrivate]);
 
       const running = data?.daemon?.running === true;
+      // 插件值班模式下独立调度器本来就不启动；顶部徽章要看真正在干活的那套，
+      // 否则「未运行」会和下面的「值班大脑 e4」自相矛盾。
+      const dutyOn = data?.duty_enabled === true;
+      const dutyReady = Boolean(data?.duty?.sessionId);
+      const statusText = !data
+        ? '加载中…'
+        : dutyOn
+          ? (dutyReady ? '值班运行中' : '值班已启用')
+          : (running ? `运行中 · PID ${data?.daemon?.pid}` : '未运行');
+      const statusOk = Boolean(data) && (dutyOn || running);
       const gate = data?.gate ?? {};
       const queue = data?.queue ?? {};
       // 内容队列收起时只展示最近 5 条；按钮切完整列表（queueOpen）
@@ -1511,9 +1521,8 @@ window.__ModuleLoader__.load({
         h('div', { 'data-dy2-card': '' },
           h('div', { 'data-dy2-title': '' },
             '运行状态',
-            h('span', { 'data-dy2-badge': running ? 'data-ok' : 'data-warn' },
-              running ? `运行中 · PID ${data?.daemon?.pid}` : '未运行'),
-            h('span', { 'data-dy2-sub': '' }, `v1.23.2·b${PANEL_BUILD}`)),
+            h('span', { 'data-dy2-badge': statusOk ? 'data-ok' : 'data-warn' }, statusText),
+            h('span', { 'data-dy2-sub': '' }, `v1.23.3·b${PANEL_BUILD}`)),
           data
             ? h('div', { 'data-dy2-stats': '' },
                 h('div', { 'data-dy2-stat': '' },
@@ -2142,8 +2151,15 @@ window.__ModuleLoader__.load({
         // （`main` keyed 面板 + `sidebar.panellist` 图标行，和「插件」「自动化任务」
         // 同一套机制）。旧宿主/离屏环境没有这些插槽时静默跳过，设置页照常。
         const panelId = 'douyin-whale';
-        const WhaleIcon = () => h('span', {
-          style: { fontSize: '15px', lineHeight: '16px' },
+        // 侧栏图标位是 16px 的 SVG 槽位；emoji 字宽随字体变化，会把后面的
+        // 「大肥鱼」推得比上下插件多偏几像素。固定成同样大小的盒子再居中。
+        const WhaleIcon = ({ size = 16 } = {}) => h('span', {
+          style: {
+            width: `${size}px`, height: `${size}px`, flex: '0 0 auto',
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: `${Math.max(11, Math.round(size * 0.86))}px`, lineHeight: '1',
+            overflow: 'hidden',
+          },
         }, '🐳');
         try {
           slots.inject('main', () => slots.register(
