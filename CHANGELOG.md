@@ -18,10 +18,15 @@
   （以前状态机 idle 就提示 `douyin_login_start`，值班会白开一个二维码窗口）；
   只有接口真的报 `not_authenticated` 才需要登录；登录窗口关掉后旧 `qrcode`
   状态归一为 `idle`，不再显示「等待扫码」。
-- **DSH 0.3 兼容**：准入校验同时支持旧 `connection.requestRejection` 和
-  0.3 的 `connection.admit(req) → {peer}|{rejection}`；侧栏/主面板插槽名未变。
+- **DSH 0.3 兼容**：0.3 的 webServer 对每条路由统一走 `webserver/authorize`
+  （connection 自己监听，默认 `auth=required`），面板不再手工调
+  `connection.admit`（它要的是 webServer 内部的 request facts，不是 Node req）；
+  老宿主继续用 `connection.requestRejection`。侧栏/主面板插槽名未变。
 - **%TEMP% 不可写兜底**：私信回退文件改放 `<dataDir>/tmp`（不存在则创建），
   Python 子进程的 TMP/TEMP 同步指向这里；360 拦默认 Temp 时也能读私信。
+- **图片发送回读防重复**：GIF/部分图片会以「文字气泡 + 图」落地，媒体计数不涨
+  但 caption 多一条——现在按文本已送达处理（`judge=caption_count`，结果标
+  `image_unconfirmed`），不再整轮判失败重试把同一句话发两遍。
 - 测试：新增 `lib/env_guard.test.mjs`（5 项）与值班登录路由测试；
   `whale_tick.test` 的 python 探测跳过 Windows 商店占位符（`where python` 逐个试跑）。
 

@@ -97,9 +97,10 @@ export function apply(ctx, config = {}) {
             /* 日志失败不影响请求 */
           }
         };
-        // 宿主准入校验：旧宿主用 connection.requestRejection，dsh 0.3 起换成
-        // connection.admit(req) → {peer}|{rejection}，两种都接；缺这个服务时
-        // 退回不校验并记一次警告。package.json 的 engines.dsh 声明同一下限。
+        // 宿主准入校验：老宿主用 connection.requestRejection 手动挡；dsh 0.3+
+        // 的 webServer 已经对每条路由统一走 webserver/authorize（connection 自己
+        // 监听），插件路由默认 auth=required。0.3 不再手工调 connection.admit：
+        // 它要求的是 webServer 内部的 request facts 形态，直接传 Node req 会抛错。
         let admissionWarned = false;
         const admission = (req) => {
           const connection = serviceOf(webCtx, 'connection');
@@ -113,24 +114,20 @@ export function apply(ctx, config = {}) {
             }
             return null;
           }
-          try {
-            if (typeof connection.requestRejection === 'function') {
-              const rej = connection.requestRejection(req);
-              return typeof rej === 'number' ? rej : null;
-            }
-            if (typeof connection.admit === 'function') {
-              const decision = connection.admit(req);
-              const rej = decision?.rejection;
-              return typeof rej === 'number' ? rej : null;
-            }
+          if (typeof connection.requestRejection !== 'function') {
+            // dsh 0.3+：交给 webServer 统一鉴权（默认 required）。
             if (!admissionWarned) {
               admissionWarned = true;
               backend.log({
-                tool: 'panel', ok: true, event: 'admission_unavailable',
-                hint: '宿主 connection 既没有 requestRejection 也没有 admit：面板路由不做准入校验',
+                tool: 'panel', ok: true, event: 'admission_delegated',
+                hint: '宿主由 webServer/authorize 统一鉴权，面板不再手工校验',
               });
             }
             return null;
+          }
+          try {
+            const rej = connection.requestRejection(req);
+            return typeof rej === 'number' ? rej : null;
           } catch {
             return 500; // 校验自身出错 → 拒绝
           }

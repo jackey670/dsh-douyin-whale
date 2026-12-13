@@ -1391,7 +1391,10 @@ async def confirm_image_sent(page, caption: str, media_before: int | None,
 
     主判据：**「我发的」媒体消息条数 +1**（媒体没有 text/itemId，
     count_my_matching 数不到）。caption 若作为文字一起出现（合成一条或
-    拆成第二条）会记录在 text_after 里供参考，但不作为必要条件。
+    拆成第二条）会记录在 text_after 里供参考。
+    2026-12-13 真机：GIF/部分图片会以「文字气泡 + 图」的形式落地，媒体计数
+    不涨但 caption 多一条 —— 这种情况按 caption 确认文本已送达，避免整轮
+    判失败后重试导致主人收到两条一样的回复（媒体没确认时标 image_unconfirmed）。
     """
     deadline = time.monotonic() + timeout_ms / 1000
     media_after = media_before
@@ -1418,6 +1421,19 @@ async def confirm_image_sent(page, caption: str, media_before: int | None,
                     "text_before": text_before,
                     "text_after": text_after,
                     "judge": "media_count",
+                }
+            # 媒体没涨但 caption 多了一条：文本已经落地（图片可能没发出去/被合并），
+            # 按已送达处理，防止整轮重试把同一句话再发一遍。
+            if (caption and text_before is not None and text_after is not None
+                    and text_after > text_before and not still_sending):
+                return {
+                    "readback": True,
+                    "image_unconfirmed": True,
+                    "media_before": media_before,
+                    "media_after": media_after,
+                    "text_before": text_before,
+                    "text_after": text_after,
+                    "judge": "caption_count",
                 }
         else:
             last_error = "fiber 读不到"
