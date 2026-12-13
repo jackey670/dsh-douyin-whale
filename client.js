@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API = '/api/douyin-whale';
-    const PANEL_BUILD = 37;
+    const PANEL_BUILD = 38;
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -1015,14 +1015,14 @@ window.__ModuleLoader__.load({
         setBusy('load');
         try {
           const [s, q, c, l, m, hl, sg, st] = await Promise.all([
-            jget('/status'), jget('/queue'), jget('/config'), jget('/login/status'),
+            jget('/status'), jget('/queue'), jget('/config'), jget('/login/duty'),
             jget('/memory/overview').catch(() => null),
             jget('/memory/health').catch(() => null),
             jget('/memory/graph').catch(() => null),
             jget('/memory/traces?limit=6').catch(() => null),
           ]);
           setData(s);
-          setLogin(l);
+          setLogin(l?.login ?? null);
           setMem(m);
           setHealth(hl);
           setStarGraph(sg);
@@ -1064,24 +1064,35 @@ window.__ModuleLoader__.load({
 
       const loadLogin = useCallback(async () => {
         try {
-          setLogin(await jget('/login/status'));
+          const j = await jget('/login/duty');
+          setLogin(j?.login ?? null);
         } catch (e) {
           setMsg(String(e?.message ?? e));
         }
       }, []);
 
-      const loginAct = useCallback(async (action) => {
+      const loginAct = useCallback(async () => {
         setBusy('login');
         try {
-          await jpost(`/login/${action}`);
-          setLogin(await jget('/login/status'));
-          setMsg('已发起扫码 —— 打开上面的 PNG 图片用手机扫；出现滑块只能人工处理');
+          const j = await jpost('/login/duty');
+          setLogin(j?.login ?? null);
+          setMsg('已发起扫码 —— 二维码显示在下方，用手机抖音扫；出现滑块/短信验证在登录窗口里完成');
         } catch (e) {
           setMsg(String(e?.message ?? e));
         } finally {
           setBusy('');
         }
       }, []);
+
+      const loginPhase = String(login?.phase || '');
+      const loginOpen = ['qrcode', 'starting', 'sms_verification', 'sms_code_input',
+        'challenge_required'].includes(loginPhase);
+      useEffect(() => {
+        if (!loginOpen) return undefined;
+        // 登录窗口开着时 4 秒问一次，扫完/关窗后状态自己收敛。
+        const t = setInterval(() => { loadLogin(); }, 4000);
+        return () => clearInterval(t);
+      }, [loginOpen, loadLogin]);
 
       const loadLog = useCallback(async (source) => {
         const src = source || logSource;
@@ -2030,49 +2041,36 @@ window.__ModuleLoader__.load({
           h('div', { 'data-dy2-title': '' }, '登录',
             login
               ? h('span', {
-                'data-dy2-badge': login.logged_in ? 'data-ok'
-                  : login.phase === 'failed' ? 'data-err' : 'data-warn',
-              }, login.logged_in ? '已登录'
-                : login.phase === 'failed' ? '上次失败'
-                  : login.phase === 'qr' ? '等待扫码'
-                    : login.phase === 'starting' ? '启动中…' : '未登录')
+                'data-dy2-badge': login.authenticated === true || loginPhase === 'logged_in'
+                  ? 'data-ok' : loginPhase === 'failed' || loginPhase === 'expired'
+                    ? 'data-err' : 'data-warn',
+              }, login.authenticated === true || loginPhase === 'logged_in' ? '已登录'
+                : loginPhase === 'failed' ? '上次失败'
+                  : loginPhase === 'expired' ? '已过期'
+                    : loginOpen ? '等待扫码'
+                      : loginPhase === 'starting' ? '启动中…'
+                        : login.cookiePresent ? 'Cookie 在' : '未登录')
               : null),
           h('div', { 'data-dy2-sub': '' },
-            login?.captcha
-              ? '无头扫码被抖音风控挡住；请按下面提示在有头窗口人工验证后点「刷新状态」。'
-              : '掉登录是正常的（抖音会在服务端作废旧会话）。点「出二维码」，然后打开'
-                + '下面给出的 PNG 图片用手机抖音扫；如果出现滑块/短信验证，只能人工完成。'),
+            '掉登录是正常的（抖音会在服务端作废旧会话）。点「出二维码」拉起专用登录窗口，'
+            + '二维码显示在下面；出现滑块/短信验证，在登录窗口里人工完成即可。'),
           h('div', { 'data-dy2-row': '' },
             h('button', {
               'data-dy2-btn': '', 'data-primary': '', disabled: Boolean(busy),
-              onClick: () => loginAct('qr'),
-            }, login?.phase === 'qr' || login?.running ? '重新出二维码' : '出二维码'),
+              onClick: () => loginAct(),
+            }, loginOpen ? '重新出二维码' : '出二维码'),
             h('button', {
               'data-dy2-btn': '', disabled: Boolean(busy),
               onClick: () => loadLogin(),
             }, '刷新状态')),
-          login?.qr
-            ? h('div', { 'data-dy2-kv': '' },
-              '二维码：',
-              h('img', {
-                src: `${API}/login/qr.png`,
-                alt: '抖音登录二维码',
-                style: {
-                  display: 'block', width: 180, height: 180, marginTop: 8,
-                  borderRadius: 8, background: '#fff',
-                },
-              }),
-              h('div', { 'data-dy2-sub': '' },
-                '用手机抖音「扫一扫」扫这张图；原图：' + login.qr))
+          loginOpen
+            ? h('img', {
+              'data-dy2-login-qr': '',
+              src: `${API}/login/duty/qr.png?t=${login?.updated_at || ''}`,
+              alt: '抖音登录二维码',
+            })
             : null,
-          login?.captcha
-            ? h('div', { 'data-dy2-alert': '' },
-              '抖音要求滑块/拼图验证 —— 无头模式无法完成。请在有头窗口运行 '
-              + 'python tools/export_login_state.py，人工通过后点「刷新状态」')
-            : null,
-          login?.hint && !login?.captcha
-            ? h('div', { 'data-dy2-sub': '' }, login.hint)
-            : null),
+          login?.note ? h('div', { 'data-dy2-sub': '' }, login.note) : null),
 
         /* ── 日志 ── */
         h('div', { 'data-dy2-card': '' },

@@ -10,10 +10,11 @@
   在普通 shell 里正常。新增 `lib/env_guard.js` 消毒 NO_PROXY：保留
   localhost/127.0.0.1，去掉 IPv6 环回；`childEnv`、dm 读取、HTTP 服务
   spawn 三处统一接入。
-- **主页扫码登录（PANEL_BUILD=37）**：真过期/没有 cookie/正在等待扫码时，
+- **主页扫码登录（PANEL_BUILD=38）**：真过期/没有 cookie/正在等待扫码时，
   主页顶部出现登录卡，直接显示二维码；按钮走和值班同一套**有头 Edge** 登录流程
-  （`GET/POST /login/duty` + `/login/duty/qr.png`，旧的设置页无头扫码不动）。
-  cookie 正常时不显示，避免误报。
+  （`GET/POST /login/duty` + `/login/duty/qr.png`）。cookie 正常时不显示，避免误报。
+  设置页的登录卡也统一到同一套状态机，不再走旧的无头通道（那张卡曾把 10 月的
+  「滑块失败」一直当成本次状态展示，点「出二维码」还会重走无头失败路）。
 - **登录提示不再误导**：`douyin_status` 有 cookie 时不再建议扫码登录
   （以前状态机 idle 就提示 `douyin_login_start`，值班会白开一个二维码窗口）；
   只有接口真的报 `not_authenticated` 才需要登录；登录窗口关掉后旧 `qrcode`
