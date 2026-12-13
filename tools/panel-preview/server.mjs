@@ -242,18 +242,33 @@ window.__ModuleLoader__ = {
     const mod = factory(fakeRequire);
     mod.apply(fakeCtx);
     const root = window.ReactDOM.createRoot(document.getElementById('root'));
-    // 预览只挂设置页那一块；main / sidebar.panellist 是宿主主界面的插槽，
-    // 预览宿主没有主界面，挂了也没地方放（真机由 DSH 的 ui-layout 渲染）。
-    const sections = registered.filter((r) => r.meta?.name === 'settings.section');
+    // 默认挂设置页；?view=home 挂 keyed main（主页）。侧栏图标行属于宿主
+    // 侧边栏，预览没有，故不挂。
+    const view = new URLSearchParams(location.search).get('view') || 'settings';
+    const slotName = view === 'home' ? 'main' : 'settings.section';
+    const sections = registered.filter((r) => r.meta?.name === slotName);
     sections.forEach(({ render }) => root.render(render()));
-    console.log('[panel-preview] 已挂载', id, '· sections:', sections.length);
+    console.log('[panel-preview] 已挂载', id, '·', slotName, sections.length);
   },
 };
 </script>
 <script src="/client.js?v=__DY2V__"><\/script>
 </body></html>`;
 
-const apiHandle = createWhaleApi({ log: (m) => console.log('[api]', m) });
+// 预览用的「值班登录状态」：存在 data/panel-preview-home/login-state.json 就原样返回，
+// 方便手动切 expired / qrcode 看主页登录卡（默认 null = 不显示）。
+const previewLogin = () => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(PREVIEW_HOME, 'login-state.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+const apiHandle = createWhaleApi({
+  log: (m) => console.log('[api]', m),
+  loginStatus: async () => previewLogin(),
+  loginStart: async () => previewLogin(),
+});
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');

@@ -13,6 +13,7 @@ Edge（channel="msedge"）或 Chromium。浏览器缺失 → 整模块 skip，�
 
 import re
 import os
+import json
 import shutil
 import socket
 import subprocess
@@ -167,6 +168,45 @@ def test_memory_search_flow(page) -> None:
     pg.get_by_role("button", name="搜索", exact=True).click()
     pg.wait_for_timeout(500)
     assert _text_exists(pg, r"没有匹配的记忆"), "无命中时应提示没有匹配"
+
+
+def test_home_login_card(page, preview_base) -> None:
+    """主页（?view=home）：登录正常不打扰；真过期/扫码时才出卡和二维码。"""
+    pg, _ = page
+    state = PREVIEW_HOME / "login-state.json"
+    try:
+        # 1) cookie 在、状态机 idle —— 不显示登录卡
+        state.write_text(json.dumps({
+            "phase": "idle", "cookiePresent": True, "screenshot": "",
+        }), encoding="utf-8")
+        pg.goto(f"{preview_base}/?view=home")
+        pg.wait_for_selector("[data-dy2-home]", timeout=15_000)
+        pg.wait_for_timeout(800)
+        assert pg.locator("[data-dy2-login]").count() == 0, "登录正常时不该出登录卡"
+
+        # 2) 明确过期 —— 出卡 + 出二维码按钮
+        state.write_text(json.dumps({
+            "phase": "expired", "cookiePresent": False, "screenshot": "",
+        }), encoding="utf-8")
+        pg.reload()
+        pg.wait_for_selector("[data-dy2-login]", timeout=15_000)
+        assert "扫码登录" in pg.locator("[data-dy2-login]").inner_text()
+        assert pg.get_by_role("button", name="出二维码").is_enabled()
+
+        # 3) 等待扫码 + 有 QR 截图 —— 直接显示二维码
+        png = PREVIEW_HOME / "login-qrcode.png"
+        png.write_bytes(bytes.fromhex("89504e470d0a1a0a0000000d49484452"))
+        state.write_text(json.dumps({
+            "phase": "qrcode", "cookiePresent": False, "screenshot": str(png),
+        }), encoding="utf-8")
+        pg.reload()
+        pg.wait_for_selector("[data-dy2-login-qr]", timeout=15_000)
+    finally:
+        try:
+            state.unlink()
+        except OSError:
+            pass
+        pg.goto(f"{preview_base}/")
 
 
 def test_no_console_errors(page) -> None:
