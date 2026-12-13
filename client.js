@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API = '/api/douyin-whale';
-    const PANEL_BUILD = 36;
+    const PANEL_BUILD = 37;
 
     const asJson = async (res) => {
       if (res.ok) return res.json();
@@ -166,6 +166,9 @@ window.__ModuleLoader__.load({
 [data-dy2-home-quote]{font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary,#b9bfc7);
   border-left:2px solid rgba(59,130,246,.5);padding-left:10px;}
 [data-dy2-home-quote] [data-dy2-sub]{display:block;margin-bottom:2px;}
+/* 主页登录提示：只在真过期/未登录/等待扫码时出现 */
+[data-dy2-login]{border-color:rgba(245,158,11,.45);}
+[data-dy2-login-qr]{display:block;width:180px;height:180px;margin-top:8px;border-radius:8px;background:#fff;}
 [data-dy2-act]{display:flex;gap:10px;align-items:baseline;padding:5px 8px;border-radius:6px;
   font-size:12px;line-height:20px;}
 [data-dy2-act]:nth-child(odd){background:rgba(128,128,128,.05);}
@@ -766,12 +769,24 @@ window.__ModuleLoader__.load({
       const [diary, setDiary] = useState('');
       const [diaryWhen, setDiaryWhen] = useState('');
       const [acts, setActs] = useState([]);
+      const [login, setLogin] = useState(null);
+      const [loginBusy, setLoginBusy] = useState(false);
+      const [qrBust, setQrBust] = useState(0);
       const [err, setErr] = useState('');
+      const loginAt = useRef(0);
       const load = useCallback(async () => {
         try {
           setSt(await jget('/status'));
           setErr('');
         } catch (e) { setErr(String(e?.message ?? e)); }
+        try {
+          // bridge 探测要起一次 python；15 秒轮询里没必要每次问，60 秒一次够了。
+          if (Date.now() - loginAt.current > 60000) {
+            const l = await jget('/login/duty');
+            loginAt.current = Date.now();
+            if (l?.login) setLogin(l.login);
+          }
+        } catch { /* 登录状态读不到不影响主页 */ }
         try {
           const d = await jget('/diary');
           setDiary(String(d?.text || ''));
@@ -807,6 +822,54 @@ window.__ModuleLoader__.load({
       const gate = st?.gate || {};
       const duty = st?.duty || null;
       const dutyOn = st?.duty_enabled === true;
+      const loginPhase = String(login?.phase || '');
+      const loginOpen = ['qrcode', 'starting', 'sms_verification', 'sms_code_input',
+        'challenge_required'].includes(loginPhase);
+      // 只有「真的没法用」才提示登录：没有 cookie / 明确过期或失败。
+      // cookie 在、状态机 idle 是常态（抖音服务端不作废，读私信已验证），不打扰。
+      const loginBad = Boolean(login) && (
+        login.cookiePresent === false || loginPhase === 'expired' || loginPhase === 'failed'
+      );
+      const showLoginCard = loginBad || loginOpen;
+      const loginText = loginPhase === 'qrcode'
+        ? '等待扫码：用手机抖音「扫一扫」下面的二维码。'
+        : loginPhase === 'starting'
+          ? '正在打开专用登录窗口…'
+          : loginPhase === 'sms_verification' || loginPhase === 'sms_code_input'
+            ? '已进入短信验证，请在登录窗口里完成验证。'
+            : loginPhase === 'challenge_required'
+              ? '抖音弹了滑块/安全验证，请在登录窗口里手动完成。'
+              : loginPhase === 'expired'
+                ? '登录已过期，需要重新扫码。'
+                : loginPhase === 'failed'
+                  ? '上次登录失败，可以重新出二维码再试。'
+                  : '本机没有登录 cookie，扫码后才能读私信、搜索和热榜。';
+      const startLogin = async () => {
+        setLoginBusy(true);
+        try {
+          const r = await fetch(`${API}/login/duty`, { method: 'POST', credentials: 'same-origin' });
+          const d = await asJson(r);
+          if (d?.login) setLogin(d.login);
+          setQrBust(Date.now());
+          loginAt.current = Date.now();
+        } catch (e) {
+          setErr(String(e?.message ?? e));
+        } finally {
+          setLoginBusy(false);
+        }
+      };
+      useEffect(() => {
+        if (!loginOpen) return undefined;
+        // 登录窗口开着时 4 秒问一次，扫完/关窗后卡片自己消失。
+        const t = setInterval(async () => {
+          try {
+            const l = await jget('/login/duty');
+            loginAt.current = Date.now();
+            if (l?.login) setLogin(l.login);
+          } catch { /* 下一轮再试 */ }
+        }, 4000);
+        return () => clearInterval(t);
+      }, [loginOpen]);
       const stat = (k, v) => h('div', { 'data-dy2-stat': '' },
         h('span', { 'data-dy2-k': '' }, k),
         h('span', { 'data-dy2-v': '' }, v));
@@ -835,6 +898,29 @@ window.__ModuleLoader__.load({
           h('div', { 'data-dy2-grow': '' }),
           h('button', { 'data-dy2-btn': '', onClick: load }, '刷新')),
         err ? h('div', { 'data-dy2-alert': '' }, err) : null,
+        showLoginCard
+          ? h('div', { 'data-dy2-card': '', 'data-dy2-login': '' },
+            h('div', { 'data-dy2-title': '' }, '扫码登录',
+              h('span', {
+                'data-dy2-badge': loginPhase === 'failed' || loginPhase === 'expired'
+                  ? 'data-err' : 'data-warn',
+              }, loginOpen ? '等待扫码' : '需要登录')),
+            h('div', { 'data-dy2-sub': '' }, loginText),
+            h('div', { 'data-dy2-row': '' },
+              h('button', {
+                'data-dy2-btn': '', 'data-primary': '', disabled: loginBusy,
+                onClick: startLogin,
+              }, loginBusy ? '正在打开…' : loginOpen ? '重新出二维码' : '出二维码'),
+              h('button', { 'data-dy2-btn': '', onClick: load }, '刷新状态')),
+            loginOpen && (qrBust || login?.screenshot)
+              ? h('img', {
+                'data-dy2-login-qr': '',
+                src: `${API}/login/duty/qr.png?t=${qrBust || login?.updated_at || ''}`,
+                alt: '抖音登录二维码',
+              })
+              : null,
+            login?.note ? h('div', { 'data-dy2-sub': '' }, login.note) : null)
+          : null,
         st ? null : h('div', { 'data-dy2-empty': '' }, '加载中…'),
         st
           ? h('div', { 'data-dy2-card': '' },
@@ -1416,7 +1502,7 @@ window.__ModuleLoader__.load({
             '运行状态',
             h('span', { 'data-dy2-badge': running ? 'data-ok' : 'data-warn' },
               running ? `运行中 · PID ${data?.daemon?.pid}` : '未运行'),
-            h('span', { 'data-dy2-sub': '' }, `v1.23.1·b${PANEL_BUILD}`)),
+            h('span', { 'data-dy2-sub': '' }, `v1.23.2·b${PANEL_BUILD}`)),
           data
             ? h('div', { 'data-dy2-stats': '' },
                 h('div', { 'data-dy2-stat': '' },

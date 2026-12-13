@@ -97,26 +97,40 @@ export function apply(ctx, config = {}) {
             /* 日志失败不影响请求 */
           }
         };
-        // 宿主准入校验：connection.requestRejection 做 Host/Origin 栅栏 +
-        // 浏览器会话鉴权（dsh 0.1.7+ 的 connection 服务提供；package.json 的
-        // engines.dsh 声明同一下限）。缺这个服务时退回不校验并记一次警告——
-        // 旧宿主没有更好的闸，至少不留静默降级。
+        // 宿主准入校验：旧宿主用 connection.requestRejection，dsh 0.3 起换成
+        // connection.admit(req) → {peer}|{rejection}，两种都接；缺这个服务时
+        // 退回不校验并记一次警告。package.json 的 engines.dsh 声明同一下限。
         let admissionWarned = false;
         const admission = (req) => {
           const connection = serviceOf(webCtx, 'connection');
-          if (!connection || typeof connection.requestRejection !== 'function') {
+          if (!connection) {
             if (!admissionWarned) {
               admissionWarned = true;
               backend.log({
                 tool: 'panel', ok: true, event: 'admission_unavailable',
-                hint: '宿主没有 connection.requestRejection：面板路由不做准入校验',
+                hint: '宿主没有 connection 服务：面板路由不做准入校验',
               });
             }
             return null;
           }
           try {
-            const rej = connection.requestRejection(req);
-            return typeof rej === 'number' ? rej : null;
+            if (typeof connection.requestRejection === 'function') {
+              const rej = connection.requestRejection(req);
+              return typeof rej === 'number' ? rej : null;
+            }
+            if (typeof connection.admit === 'function') {
+              const decision = connection.admit(req);
+              const rej = decision?.rejection;
+              return typeof rej === 'number' ? rej : null;
+            }
+            if (!admissionWarned) {
+              admissionWarned = true;
+              backend.log({
+                tool: 'panel', ok: true, event: 'admission_unavailable',
+                hint: '宿主 connection 既没有 requestRejection 也没有 admit：面板路由不做准入校验',
+              });
+            }
+            return null;
           } catch {
             return 500; // 校验自身出错 → 拒绝
           }
@@ -127,6 +141,8 @@ export function apply(ctx, config = {}) {
           dutyEnabled: resolved.whaleEnabled !== false,
           dutyProbe: () => (typeof dutyProbe === 'function' ? dutyProbe() : null),
           dutyStatus: () => (typeof dutyStatus === 'function' ? dutyStatus() : null),
+          loginStatus: () => backend.loginStatus(),
+          loginStart: () => backend.loginStart(),
           guard: admission,
         });
         webCtx.effect(() => webServer.register({

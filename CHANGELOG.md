@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.23.2 — 2026-12-13
+
+恢复值班后的真机排障：热榜/搜索在 DSH 里全挂、登录提示误导、%TEMP% 兜底。
+
+- **NO_PROXY 毒化修复**：DSH 的 `dsh-http-proxy` 会把环回列表写进 `no_proxy`
+  （`localhost,127.0.0.1,::1,[::1]`），httpx 解析 `[::1]` 直接抛
+  `InvalidURL: Invalid port ':1]'` —— dy-cli 的热榜/搜索/详情在 DSH 里必挂、
+  在普通 shell 里正常。新增 `lib/env_guard.js` 消毒 NO_PROXY：保留
+  localhost/127.0.0.1，去掉 IPv6 环回；`childEnv`、dm 读取、HTTP 服务
+  spawn 三处统一接入。
+- **主页扫码登录（PANEL_BUILD=37）**：真过期/没有 cookie/正在等待扫码时，
+  主页顶部出现登录卡，直接显示二维码；按钮走和值班同一套**有头 Edge** 登录流程
+  （`GET/POST /login/duty` + `/login/duty/qr.png`，旧的设置页无头扫码不动）。
+  cookie 正常时不显示，避免误报。
+- **登录提示不再误导**：`douyin_status` 有 cookie 时不再建议扫码登录
+  （以前状态机 idle 就提示 `douyin_login_start`，值班会白开一个二维码窗口）；
+  只有接口真的报 `not_authenticated` 才需要登录；登录窗口关掉后旧 `qrcode`
+  状态归一为 `idle`，不再显示「等待扫码」。
+- **DSH 0.3 兼容**：准入校验同时支持旧 `connection.requestRejection` 和
+  0.3 的 `connection.admit(req) → {peer}|{rejection}`；侧栏/主面板插槽名未变。
+- **%TEMP% 不可写兜底**：私信回退文件改放 `<dataDir>/tmp`（不存在则创建），
+  Python 子进程的 TMP/TEMP 同步指向这里；360 拦默认 Temp 时也能读私信。
+- 测试：新增 `lib/env_guard.test.mjs`（5 项）与值班登录路由测试；
+  `whale_tick.test` 的 python 探测跳过 Windows 商店占位符（`where python` 逐个试跑）。
+
 ## 1.23.1 — 2026-11-30
 
 真机验收后的三处收尾（PANEL_BUILD=36）。
